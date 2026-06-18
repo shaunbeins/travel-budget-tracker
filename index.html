@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TravelBudget">
+  <title>Travel Budget Tracker</title>
+  <style>
+    :root {
+      --primary: #6C63FF;
+      --primary-dark: #5A52D5;
+      --success: #00C853;
+      --warning: #FFB300;
+      --danger: #FF5252;
+      --bg: #0F0F1A;
+      --bg-card: #1A1A2E;
+      --bg-card-alt: #16213E;
+      --bg-input: #252540;
+      --text: #FFFFFF;
+      --text-secondary: #A0A0C0;
+      --text-muted: #6B6B8D;
+      --border: #2A2A45;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --hamburg: #FF6B6B;
+      --amsterdam: #4ECDC4;
+      --frankfurt: #FFE66D;
+      --tab-height: 70px;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    body {
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; overflow-x: hidden;
+      padding-top: 20px;
+      padding-bottom: calc(var(--tab-height) + 20px);
+    }
+    #loadingScreen {
+      position:fixed; top:0; left:0; right:0; bottom:0;
+      background:var(--bg); display:flex; flex-direction:column;
+      align-items:center; justify-content:center; z-index:10000; transition:opacity 0.5s;
+    }
+    #loadingScreen.hidden { opacity:0; pointer-events:none; }
+    .loader { width:50px; height:50px; border:4px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.8s linear infinite; }
+    .loader-text { margin-top:20px; color:var(--text-secondary); font-size:14px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .header { padding:15px 20px 10px; display:flex; align-items:center; justify-content:space-between; }
+    .header h1 { font-size:22px; font-weight:700; color:var(--primary); }
+    .header-actions { display:flex; gap:10px; }
+    .icon-btn { width:40px; height:40px; border-radius:12px; background:var(--bg-card); border:1px solid var(--border); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:18px; }
+    .page { display:none; padding:0 16px 20px; }
+    .page.active { display:block; }
+    .card { background:var(--bg-card); border-radius:var(--radius); padding:18px; margin-bottom:14px; border:1px solid var(--border); }
+    .card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+    .card-title { font-size:13px; font-weight:700; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px; }
+    .overview-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+    .stat-card { background:var(--bg-card); border-radius:var(--radius); padding:16px; border:1px solid var(--border); }
+    .stat-label { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; }
+    .stat-value { font-size:20px; font-weight:700; }
+    .stat-card.total { grid-column:1/-1; background:linear-gradient(135deg,var(--primary-dark),var(--primary)); }
+    .stat-card.total .stat-label { color:rgba(255,255,255,0.7); }
+    .stat-card.total .stat-value { font-size:28px; }
+    .rate-bar { display:flex; align-items:center; justify-content:space-between; background:var(--bg-card-alt); border-radius:var(--radius-sm); padding:12px 16px; margin-bottom:14px; border:1px solid var(--border); }
+    .rate-pair { text-align:center; }
+    .rate-label { font-size:10px; color:var(--text-muted); text-transform:uppercase; }
+    .rate-value { font-size:16px; font-weight:700; color:var(--success); }
+    .rate-update { font-size:9px; color:var(--text-muted); }
+    .dest-tabs { display:flex; gap:8px; margin-bottom:14px; overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; }
+    .dest-tabs::-webkit-scrollbar { display:none; }
+    .dest-tab { padding:8px 18px; border-radius:20px; font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; border:1px solid var(--border); background:var(--bg-card); color:var(--text-secondary); }
+    .dest-tab.active { color:white; border-color:transparent; background:var(--primary); }
+    .dest-tab[data-dest="Hamburg"].active { background:var(--hamburg); }
+    .dest-tab[data-dest="Amsterdam"].active { background:var(--amsterdam); color:#000; }
+    .dest-tab[data-dest="Frankfurt"].active { background:var(--frankfurt); color:#000; }
+    .progress-bar { height:8px; background:var(--bg-input); border-radius:4px; overflow:hidden; margin-top:8px; }
+    .progress-fill { height:100%; border-radius:4px; background:linear-gradient(90deg,var(--success),var(--warning)); transition:width 0.5s; }
+    .progress-fill.over { background:linear-gradient(90deg,var(--warning),var(--danger)); }
+    .wallet-list { display:flex; flex-direction:column; gap:10px; }
+    .wallet-card { display:flex; align-items:center; justify-content:space-between; background:var(--bg-card); border-radius:var(--radius-sm); padding:14px 16px; border:1px solid var(--border); cursor:pointer; }
+    .wallet-left { display:flex; align-items:center; flex:1; }
+    .wallet-icon { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin-right:12px; font-size:20px; background:var(--bg-input); }
+    .wallet-name { font-size:14px; font-weight:600; }
+    .wallet-currency { font-size:11px; color:var(--text-muted); }
+    .wallet-amount { font-size:16px; font-weight:700; }
+    .wallet-sgd { font-size:11px; color:var(--text-muted); text-align:right; }
+    .tx-list { display:flex; flex-direction:column; gap:8px; }
+    .tx-item { display:flex; align-items:center; padding:12px; background:var(--bg-card); border-radius:var(--radius-sm); border:1px solid var(--border); }
+    .tx-icon { width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin-right:12px; font-size:18px; background:var(--bg-input); }
+    .tx-details { flex:1; }
+    .tx-desc { font-size:13px; font-weight:600; }
+    .tx-meta { font-size:11px; color:var(--text-muted); }
+    .tx-foreign { font-size:14px; font-weight:700; color:var(--danger); }
+    .tx-home { font-size:11px; color:var(--text-muted); }
+    .del-btn { margin-left:8px; color:var(--text-muted); cursor:pointer; background:none; border:none; font-size:16px; padding:4px; }
+    .form-group { margin-bottom:14px; }
+    .form-label { display:block; font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px; text-transform:uppercase; }
+    .form-input, .form-select { width:100%; padding:14px 16px; background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text); font-size:15px; font-family:inherit; outline:none; -webkit-appearance:none; }
+    .form-input:focus, .form-select:focus { border-color:var(--primary); }
+    .form-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .conv-preview { background:var(--bg-input); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; color:var(--text-secondary); display:none; }
+    .btn { width:100%; padding:16px; border:none; border-radius:var(--radius-sm); font-size:15px; font-weight:700; font-family:inherit; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; }
+    .btn:active { opacity:0.85; }
+    .btn-primary { background:linear-gradient(135deg,var(--primary),var(--primary-dark)); color:white; }
+    .btn-success { background:linear-gradient(135deg,var(--success),#009624); color:white; }
+    .btn-outline { background:transparent; color:var(--primary); border:1px solid var(--primary); margin-top:10px; }
+    .btn-sm { padding:10px 16px; font-size:13px; width:auto; }
+    .quick-amounts { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+    .quick-amt { padding:6px 14px; border-radius:20px; background:var(--bg-input); border:1px solid var(--border); color:var(--text-secondary); font-size:12px; font-weight:600; cursor:pointer; }
+    .bottom-nav { position:fixed; bottom:0; left:0; right:0; height:var(--tab-height); background:var(--bg-card); border-top:1px solid var(--border); display:flex; justify-content:space-around; align-items:center; z-index:1000; }
+    .nav-item { display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer; padding:8px 12px; color:var(--text-muted); }
+    .nav-item.active { color:var(--primary); }
+    .nav-icon { font-size:22px; }
+    .nav-label { font-size:10px; font-weight:600; }
+    .nav-add { margin-top:-20px; }
+    .nav-add-circle { width:52px; height:52px; border-radius:50%; background:linear-gradient(135deg,var(--primary),var(--primary-dark)); display:flex; align-items:center; justify-content:center; font-size:28px; color:white; box-shadow:0 4px 15px rgba(108,99,255,0.4); }
+    .modal-overlay { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); z-index:5000; display:none; align-items:flex-end; justify-content:center; }
+    .modal-overlay.active { display:flex; }
+    .modal-content { background:var(--bg); width:100%; max-width:500px; max-height:85vh; border-radius:24px 24px 0 0; padding:20px; overflow-y:auto; }
+    .modal-handle { width:40px; height:4px; background:var(--border); border-radius:2px; margin:0 auto 16px; }
+    .modal-title { font-size:18px; font-weight:700; margin-bottom:20px; text-align:center; }
+    .budget-row { display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border); }
+    .budget-row:last-child { border-bottom:none; }
+    .budget-cat { font-size:13px; font-weight:600; flex:1; }
+    .budget-edit { background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:16px; margin-left:8px; }
+    .toast { position:fixed; top:30px; left:50%; transform:translateX(-50%) translateY(-100px); background:var(--bg-card); color:var(--text); padding:14px 24px; border-radius:var(--radius-sm); font-size:14px; font-weight:600; z-index:9999; transition:transform 0.3s; border:1px solid var(--border); white-space:nowrap; }
+    .toast.show { transform:translateX(-50%) translateY(0); }
+    .toast.success { border-color:var(--success); }
+    .toast.error { border-color:var(--danger); }
+    .empty-state { text-align:center; padding:40px 20px; color:var(--text-muted); font-size:14px; }
+    ::-webkit-scrollbar { width:0; }
+  </style>
+</head>
+<body>
+
+<div id="loadingScreen">
+  <div class="loader"></div>
+  <div class="loader-text">Loading Travel Budget...</div>
+</div>
+<div id="toast" class="toast"></div>
+
+<div class="header">
+  <h1>✈️ Travel Budget</h1>
+  <div class="header-actions">
+    <div class="icon-btn" onclick="refreshRates()">💱</div>
+    <div class="icon-btn" onclick="refreshAll()">🔄</div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="pageDashboard" class="page active">
+  <div class="rate-bar">
+    <div class="rate-pair"><div class="rate-label">SGD → EUR</div><div class="rate-value" id="rateSgdEur">--</div></div>
+    <div style="color:var(--text-muted)">⇄</div>
+    <div class="rate-pair"><div class="rate-label">EUR → SGD</div><div class="rate-value" id="rateEurSgd">--</div></div>
+    <div class="rate-update" id="rateTime">--</div>
+  </div>
+  <div class="overview-grid">
+    <div class="stat-card total">
+      <div class="stat-label">Total Remaining</div>
+      <div class="stat-value" id="totalRemaining">SGD 0.00</div>
+      <div style="font-size:12px;color:rgba(255,255,255,0.6);margin-top:4px" id="totalRemainingEur">€0.00</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Budget</div>
+      <div class="stat-value" id="totalBudget" style="color:var(--primary)">S$0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Spent</div>
+      <div class="stat-value" id="totalSpent" style="color:var(--danger)">S$0</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Overall Progress</span>
+      <span id="overallPct" style="font-size:13px;font-weight:700;color:var(--success)">0%</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="overallBar" style="width:0%"></div></div>
+  </div>
+  <div class="dest-tabs" id="dashDestTabs">
+    <div class="dest-tab active" data-dest="All" onclick="filterDashDest('All',this)">All</div>
+    <div class="dest-tab" data-dest="Hamburg" onclick="filterDashDest('Hamburg',this)">🇩🇪 Hamburg</div>
+    <div class="dest-tab" data-dest="Amsterdam" onclick="filterDashDest('Amsterdam',this)">🇳🇱 Amsterdam</div>
+    <div class="dest-tab" data-dest="Frankfurt" onclick="filterDashDest('Frankfurt',this)">🇩🇪 Frankfurt</div>
+  </div>
+  <div id="destCards"></div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Recent Transactions</span>
+      <span style="font-size:12px;color:var(--primary);cursor:pointer" onclick="switchPage('pageTransactions',null,3)">See All →</span>
+    </div>
+    <div id="recentTxList" class="tx-list"><div class="empty-state">No transactions yet</div></div>
+  </div>
+</div>
+
+<!-- WALLETS -->
+<div id="pageWallets" class="page">
+  <div class="card">
+    <div class="card-title" style="margin-bottom:8px">Total Balance</div>
+    <div style="font-size:28px;font-weight:700" id="walletTotal">SGD 0.00</div>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px;margin-bottom:12px">
+    <span class="card-title">My Wallets</span>
+    <button class="btn btn-primary btn-sm" onclick="openTopUp()">+ Top Up</button>
+  </div>
+  <div id="walletList" class="wallet-list"></div>
+</div>
+
+<!-- ADD -->
+<div id="pageAdd" class="page">
+  <div class="card">
+    <div class="modal-title">Add Expense</div>
+    <div class="form-group">
+      <label class="form-label">Destination</label>
+      <select class="form-select" id="txDest">
+        <option value="Hamburg">🇩🇪 Hamburg</option>
+        <option value="Amsterdam">🇳🇱 Amsterdam</option>
+        <option value="Frankfurt">🇩🇪 Frankfurt</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Amount</label>
+        <input type="number" class="form-input" id="txAmount" placeholder="0.00" inputmode="decimal" step="0.01" oninput="updateConv()">
+        <div class="quick-amounts">
+          <span class="quick-amt" onclick="setAmt(5)">5</span>
+          <span class="quick-amt" onclick="setAmt(10)">10</span>
+          <span class="quick-amt" onclick="setAmt(20)">20</span>
+          <span class="quick-amt" onclick="setAmt(50)">50</span>
+          <span class="quick-amt" onclick="setAmt(100)">100</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Currency</label>
+        <select class="form-select" id="txCurrency" onchange="updateConv()">
+          <option value="EUR">EUR €</option>
+          <option value="SGD">SGD S$</option>
+        </select>
+      </div>
+    </div>
+    <div class="conv-preview" id="convPreview">≈ <span id="convAmt">0.00</span> <span id="convCurr">SGD</span></div>
+    <div class="form-group">
+      <label class="form-label">Category</label>
+      <select class="form-select" id="txCat">
+        <option value="Food & Drinks">🍕 Food & Drinks</option>
+        <option value="Transport">🚇 Transport</option>
+        <option value="Accommodation">🏨 Accommodation</option>
+        <option value="Activities">🎭 Activities</option>
+        <option value="Shopping">🛍️ Shopping</option>
+        <option value="Miscellaneous">📦 Miscellaneous</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Pay From</label>
+      <select class="form-select" id="txWallet">
+        <option value="W1">💵 Cash SGD</option>
+        <option value="W2">💶 Cash EUR</option>
+        <option value="W3">💳 DBS Debit Card</option>
+        <option value="W4">💳 POSB Debit Card</option>
+        <option value="W5">💳 HSBC Cashline Card</option>
+        <option value="W6">💳 Wise Travel Card</option>
+        <option value="W7">🆘 Emergency Credit Card</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Description</label>
+      <input type="text" class="form-input" id="txDesc" placeholder="e.g. Lunch at cafe">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Date</label>
+      <input type="date" class="form-input" id="txDate">
+    </div>
+    <button class="btn btn-success" onclick="submitTx()" id="submitBtn">✓ Add Expense</button>
+  </div>
+  <div class="card">
+    <div class="modal-title" style="font-size:16px">💱 Transfer Between Wallets</div>
+    <div class="form-group">
+      <label class="form-label">From</label>
+      <select class="form-select" id="trFrom">
+        <option value="W1">Cash SGD</option>
+        <option value="W2">Cash EUR</option>
+        <option value="W3">DBS Debit Card</option>
+        <option value="W4">POSB Debit Card</option>
+        <option value="W5">HSBC Cashline Card</option>
+        <option value="W6">Wise Travel Card</option>
+        <option value="W7">Emergency Credit Card</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">To</label>
+      <select class="form-select" id="trTo">
+        <option value="W2">Cash EUR</option>
+        <option value="W1">Cash SGD</option>
+        <option value="W6">Wise Travel Card</option>
+        <option value="W3">DBS Debit Card</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Amount</label>
+      <input type="number" class="form-input" id="trAmt" placeholder="0.00" inputmode="decimal">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Note</label>
+      <input type="text" class="form-input" id="trNote" placeholder="e.g. Money exchange at airport">
+    </div>
+    <button class="btn btn-primary" onclick="submitTransfer()">⇄ Transfer</button>
+  </div>
+</div>
+
+<!-- TRANSACTIONS -->
+<div id="pageTransactions" class="page">
+  <div class="dest-tabs" id="txFilterTabs">
+    <div class="dest-tab active" data-dest="All" onclick="filterTx('All',this)">All</div>
+    <div class="dest-tab" data-dest="Hamburg" onclick="filterTx('Hamburg',this)">Hamburg</div>
+    <div class="dest-tab" data-dest="Amsterdam" onclick="filterTx('Amsterdam',this)">Amsterdam</div>
+    <div class="dest-tab" data-dest="Frankfurt" onclick="filterTx('Frankfurt',this)">Frankfurt</div>
+  </div>
+  <div id="allTxList" class="tx-list"></div>
+</div>
+
+<!-- BUDGET -->
+<div id="pageBudget" class="page">
+  <div class="dest-tabs" id="budgetTabs">
+    <div class="dest-tab active" data-dest="Hamburg" onclick="filterBudget('Hamburg',this)">🇩🇪 Hamburg</div>
+    <div class="dest-tab" data-dest="Amsterdam" onclick="filterBudget('Amsterdam',this)">🇳🇱 Amsterdam</div>
+    <div class="dest-tab" data-dest="Frankfurt" onclick="filterBudget('Frankfurt',this)">🇩🇪 Frankfurt</div>
+  </div>
+  <div id="budgetContent"></div>
+</div>
+
+<!-- TOP UP MODAL -->
+<div class="modal-overlay" id="topUpModal">
+  <div class="modal-content">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Top Up Wallet</div>
+    <div class="form-group">
+      <label class="form-label">Wallet</label>
+      <select class="form-select" id="topUpWallet">
+        <option value="W1">💵 Cash SGD</option>
+        <option value="W2">💶 Cash EUR</option>
+        <option value="W3">💳 DBS Debit Card</option>
+        <option value="W4">💳 POSB Debit Card</option>
+        <option value="W5">💳 HSBC Cashline Card</option>
+        <option value="W6">💳 Wise Travel Card</option>
+        <option value="W7">🆘 Emergency Credit Card</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Amount</label>
+      <input type="number" class="form-input" id="topUpAmt" placeholder="0.00" inputmode="decimal">
+    </div>
+    <button class="btn btn-success" onclick="submitTopUp()">+ Top Up</button>
+    <button class="btn btn-outline" onclick="closeTopUp()">Cancel</button>
+  </div>
+</div>
+
+<!-- BOTTOM NAV -->
+<nav class="bottom-nav">
+  <div class="nav-item active" id="nav0" onclick="switchPage('pageDashboard',this,0)">
+    <span class="nav-icon">🏠</span><span class="nav-label">Dashboard</span>
+  </div>
+  <div class="nav-item" id="nav1" onclick="switchPage('pageWallets',this,1)">
+    <span class="nav-icon">👛</span><span class="nav-label">Wallets</span>
+  </div>
+  <div class="nav-item nav-add" id="nav2" onclick="switchPage('pageAdd',this,2)">
+    <div class="nav-add-circle">+</div><span class="nav-label">Add</span>
+  </div>
+  <div class="nav-item" id="nav3" onclick="switchPage('pageTransactions',this,3)">
+    <span class="nav-icon">📋</span><span class="nav-label">History</span>
+  </div>
+  <div class="nav-item" id="nav4" onclick="switchPage('pageBudget',this,4)">
+    <span class="nav-icon">📊</span><span class="nav-label">Budget</span>
+  </div>
+</nav>
+
+<script>
+// ============================================
+// IMPORTANT: REPLACE WITH YOUR APPS SCRIPT URL
+// ============================================
+var API_URL = 'https://script.google.com/macros/s/AKfycbxcM_3_QroWmyUx7w4-prmJzC-xiFy5CYOTww84GXYEk_rbYdPKnvEj_qV-ies8wIEbeQ/exec';
+
+// ============================================
+// STATE
+// ============================================
+var appData = null;
+var rates = {sgdToEur:0, eurToSgd:0, lastUpdate:'Never'};
+var allTx = [];
+var txFilter = 'All';
+var budgetDest = 'Hamburg';
+
+// ============================================
+// API CALL
+// ============================================
+function apiCall(params) {
+  var url = API_URL + '?' + Object.keys(params).map(function(k) {
+    return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+  }).join('&');
+
+  return fetch(url)
+    .then(function(r) { return r.json(); })
+    .catch(function(e) { return { success:false, error:e.message }; });
+}
+
+// ============================================
+// HELPERS
+// ============================================
+function safeNum(v) { var n=Number(v); return isNaN(n)?0:n; }
+function safeStr(v) { if(v===null||v===undefined) return ''; return String(v); }
+function fmt(n) { return safeNum(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,','); }
+function getCatEmoji(c) {
+  var m={'Accommodation':'🏨','Food & Drinks':'🍕','Transport':'🚇','Activities':'🎭','Shopping':'🛍️','Miscellaneous':'📦','Transfer':'💱'};
+  return m[c]||'📝';
+}
+function showLoading() { var e=document.getElementById('loadingScreen'); if(e) e.classList.remove('hidden'); }
+function hideLoading() { var e=document.getElementById('loadingScreen'); if(e) e.classList.add('hidden'); }
+function showToast(msg,type) {
+  var t=document.getElementById('toast');
+  if(!t) return;
+  t.textContent=safeStr(msg);
+  t.className='toast '+(type||'');
+  t.classList.add('show');
+  setTimeout(function(){t.classList.remove('show');},3500);
+}
+
+// ============================================
+// INIT
+// ============================================
+window.onload = function() {
+  try {
+    var d=new Date();
+    var el=document.getElementById('txDate');
+    if(el) el.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  } catch(e) {}
+  loadData();
+};
+
+// ============================================
+// LOAD DATA
+// ============================================
+function loadData() {
+  showLoading();
+  apiCall({action:'getDashboard'})
+    .then(function(data) {
+      if(!data) { showToast('No data received','error'); hideLoading(); return; }
+      appData = data;
+      rates = data.rates ? {
+        sgdToEur: safeNum(data.rates.sgdToEur),
+        eurToSgd: safeNum(data.rates.eurToSgd),
+        lastUpdate: safeStr(data.rates.lastUpdate)
+      } : {sgdToEur:0,eurToSgd:0,lastUpdate:'Never'};
+      allTx = Array.isArray(data.recentTransactions) ? data.recentTransactions : [];
+      try { renderDashboard(); } catch(e) { console.error('Dashboard error:',e.message); }
+      try { renderWallets(); } catch(e) { console.error('Wallets error:',e.message); }
+      try { renderTxList(); } catch(e) { console.error('TxList error:',e.message); }
+      try { renderBudgetPage(); } catch(e) { console.error('Budget error:',e.message); }
+      hideLoading();
+    })
+    .catch(function(e) {
+      showToast('Load error: '+e.message,'error');
+      hideLoading();
+    });
+}
+
+function refreshAll() { loadData(); }
+
+// ============================================
+// DASHBOARD
+// ============================================
+function renderDashboard() {
+  if(!appData) return;
+  var e1=document.getElementById('rateSgdEur');
+  var e2=document.getElementById('rateEurSgd');
+  var e3=document.getElementById('rateTime');
+  if(e1) e1.textContent=rates.sgdToEur>0?rates.sgdToEur.toFixed(4):'--';
+  if(e2) e2.textContent=rates.eurToSgd>0?rates.eurToSgd.toFixed(4):'--';
+  if(e3&&rates.lastUpdate&&rates.lastUpdate!=='Never') {
+    try {
+      var d=new Date(rates.lastUpdate);
+      e3.textContent=isNaN(d.getTime())?'Updated recently':'Updated: '+d.toLocaleDateString('en-SG',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    } catch(e) { e3.textContent='Updated recently'; }
+  }
+  var tb=safeNum(appData.totalBudget),ts=safeNum(appData.totalSpent),tr=safeNum(appData.totalRemaining);
+  var s=function(id,v){var el=document.getElementById(id);if(el)el.textContent=v;};
+  s('totalBudget','S$'+fmt(tb));
+  s('totalSpent','S$'+fmt(ts));
+  s('totalRemaining','SGD '+fmt(tr));
+  if(rates.sgdToEur>0){var e4=document.getElementById('totalRemainingEur');if(e4)e4.textContent='≈ €'+fmt(tr*rates.sgdToEur);}
+  var pct=tb>0?(ts/tb*100):0;
+  var pe=document.getElementById('overallPct'),pb=document.getElementById('overallBar');
+  if(pe) pe.textContent=pct.toFixed(1)+'%';
+  if(pb){pb.style.width=Math.min(pct,100)+'%';if(pct>100)pb.classList.add('over');else pb.classList.remove('over');}
+  renderDestCards('All');
+  renderRecentTx();
+}
+
+function renderDestCards(filter) {
+  var c=document.getElementById('destCards');
+  if(!c||!appData||!appData.destinations) return;
+  var dests=filter==='All'?['Hamburg','Amsterdam','Frankfurt']:[filter];
+  var colors={Hamburg:'var(--hamburg)',Amsterdam:'var(--amsterdam)',Frankfurt:'var(--frankfurt)'};
+  var flags={Hamburg:'🇩🇪',Amsterdam:'🇳🇱',Frankfurt:'🇩🇪'};
+  var html='';
+  for(var i=0;i<dests.length;i++){
+    var dest=dests[i],d=appData.destinations[dest];
+    if(!d) continue;
+    var dtb=safeNum(d.totalBudget),dts=safeNum(d.totalSpent),dtr=safeNum(d.totalRemaining);
+    var dp=dtb>0?(dts/dtb*100):0;
+    html+='<div class="card">';
+    html+='<div class="card-header"><span class="card-title">'+(flags[dest]||'')+' '+dest+'</span>';
+    html+='<span style="font-size:13px;font-weight:700;color:'+(colors[dest]||'var(--primary)')+'">'+dp.toFixed(0)+'%</span></div>';
+    html+='<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">';
+    html+='<span style="color:var(--text-muted)">S$'+fmt(dts)+' spent</span>';
+    html+='<span style="color:var(--text-muted)">S$'+fmt(dtb)+' budget</span></div>';
+    html+='<div class="progress-bar"><div class="progress-fill'+(dp>100?' over':'')+'" style="width:'+Math.min(dp,100)+'%;background:'+(colors[dest]||'var(--primary)')+'"></div></div>';
+    html+='<div style="display:flex;justify-content:space-between;font-size:12px;margin-top:8px">';
+    html+='<span style="color:var(--success)">Left: S$'+fmt(dtr)+'</span>';
+    html+='<span style="color:var(--text-muted)">≈ €'+fmt(dtr*rates.sgdToEur)+'</span></div></div>';
+  }
+  c.innerHTML=html||'<div class="empty-state">No data</div>';
+}
+
+function filterDashDest(dest,el) {
+  document.querySelectorAll('#dashDestTabs .dest-tab').forEach(function(t){t.classList.remove('active');});
+  if(el) el.classList.add('active');
+  renderDestCards(dest);
+}
+
+function renderRecentTx() {
+  var c=document.getElementById('recentTxList');
+  if(!c) return;
+  var txs=allTx.slice(0,5);
+  if(!txs.length){c.innerHTML='<div class="empty-state">No transactions yet</div>';return;}
+  c.innerHTML=txs.map(function(t){return buildTxHTML(t,false);}).join('');
+}
+
+// ============================================
+// WALLETS
+// ============================================
+function renderWallets() {
+  if(!appData||!appData.wallets) return;
+  var wallets=appData.wallets;
+  var total=wallets.reduce(function(s,w){return s+safeNum(w.balanceInSGD);},0);
+  var wt=document.getElementById('walletTotal');
+  if(wt) wt.textContent='SGD '+fmt(total);
+  var icons={W1:'💵',W2:'💶',W3:'🔴',W4:'🟠',W5:'🏦',W6:'💚',W7:'🆘'};
+  var wl=document.getElementById('walletList');
+  if(!wl) return;
+  wl.innerHTML=wallets.map(function(w){
+    var wId=safeStr(w.id),wCur=safeStr(w.currency);
+    var bal=wCur==='SGD'?'S$'+fmt(w.currentBalance):'€'+fmt(w.currentBalance);
+    var sub=wCur!=='SGD'?'<div class="wallet-sgd">≈ S$'+fmt(w.balanceInSGD)+'</div>':'';
+    return '<div class="wallet-card" onclick="openTopUpFor(\''+wId+'\')">'
+      +'<div class="wallet-left"><div class="wallet-icon">'+(icons[wId]||'💰')+'</div>'
+      +'<div><div class="wallet-name">'+safeStr(w.name)+'</div><div class="wallet-currency">'+wCur+'</div></div></div>'
+      +'<div><div class="wallet-amount">'+bal+'</div>'+sub+'</div></div>';
+  }).join('');
+}
+
+// ============================================
+// TRANSACTIONS
+// ============================================
+function renderTxList() {
+  var c=document.getElementById('allTxList');
+  if(!c) return;
+  var txs=txFilter==='All'?allTx:allTx.filter(function(t){return safeStr(t.destination)===txFilter;});
+  if(!txs.length){c.innerHTML='<div class="empty-state">No transactions</div>';return;}
+  c.innerHTML=txs.map(function(t){return buildTxHTML(t,true);}).join('');
+}
+
+function buildTxHTML(tx,showDel) {
+  if(!tx) return '';
+  var ci={'Food & Drinks':'🍕','Transport':'🚇','Accommodation':'🏨','Activities':'🎭','Shopping':'🛍️','Miscellaneous':'📦','Transfer':'💱'};
+  var wn={W1:'Cash SGD',W2:'Cash EUR',W3:'DBS',W4:'POSB',W5:'HSBC',W6:'Wise',W7:'Emergency CC'};
+  var cat=safeStr(tx.category),cur=safeStr(tx.currency),wId=safeStr(tx.walletId);
+  var sym=cur==='SGD'?'S$':'€';
+  var dateStr='';
+  try{if(tx.date){var dd=new Date(tx.date);dateStr=!isNaN(dd.getTime())?dd.toLocaleDateString('en-SG',{day:'numeric',month:'short'}):safeStr(tx.date);}}
+  catch(e){dateStr=safeStr(tx.date);}
+  var del=showDel?'<button class="del-btn" onclick="delTx(\''+safeStr(tx.id)+'\')">🗑</button>':'';
+  var home=cur!=='SGD'?'<div class="tx-home">≈ S$'+fmt(tx.amountInSGD)+'</div>':'';
+  return '<div class="tx-item"><div class="tx-icon">'+(ci[cat]||'📝')+'</div>'
+    +'<div class="tx-details"><div class="tx-desc">'+(safeStr(tx.description)||cat)+'</div>'
+    +'<div class="tx-meta">'+dateStr+' · '+safeStr(tx.destination)+' · '+(wn[wId]||wId)+'</div></div>'
+    +'<div style="text-align:right"><div class="tx-foreign">'+sym+fmt(tx.amount)+'</div>'+home+'</div>'+del+'</div>';
+}
+
+function filterTx(dest,el) {
+  txFilter=dest;
+  document.querySelectorAll('#txFilterTabs .dest-tab').forEach(function(t){t.classList.remove('active');});
+  if(el) el.classList.add('active');
+  renderTxList();
+}
+
+function delTx(id) {
+  if(!confirm('Delete this transaction?')) return;
+  apiCall({action:'deleteTransaction',txId:id})
+    .then(function(r){
+      if(r&&r.success){showToast('Deleted','success');refreshAll();}
+      else showToast('Error: '+(r?r.error:'unknown'),'error');
+    });
+}
+
+// ============================================
+// BUDGET
+// ============================================
+function renderBudgetPage() {
+  var el=document.querySelector('#budgetTabs .dest-tab[data-dest="'+budgetDest+'"]');
+  filterBudget(budgetDest,el||null);
+}
+
+function filterBudget(dest,el) {
+  budgetDest=dest;
+  if(el){
+    document.querySelectorAll('#budgetTabs .dest-tab').forEach(function(t){t.classList.remove('active');});
+    el.classList.add('active');
+  }
+  var c=document.getElementById('budgetContent');
+  if(!c) return;
+  if(!appData||!appData.destinations||!appData.destinations[dest]){
+    c.innerHTML='<div class="empty-state">No budget data</div>';return;
+  }
+  var d=appData.destinations[dest],cats=d.categories||[];
+  var dtb=safeNum(d.totalBudget),dts=safeNum(d.totalSpent),dtr=safeNum(d.totalRemaining);
+  var dp=dtb>0?(dts/dtb*100):0;
+  var html='<div class="card">';
+  html+='<div class="card-header"><span class="card-title">'+dest+' Budget</span>';
+  html+='<span style="font-size:16px;font-weight:700;color:var(--primary)">S$'+fmt(dtb)+'</span></div>';
+  html+='<div style="display:flex;justify-content:space-between;font-size:12px">';
+  html+='<span style="color:var(--danger)">Spent: S$'+fmt(dts)+'</span>';
+  html+='<span style="color:var(--success)">Left: S$'+fmt(dtr)+'</span></div>';
+  html+='<div class="progress-bar" style="margin-top:8px"><div class="progress-fill'+(dp>100?' over':'')+'" style="width:'+Math.min(dp,100)+'%"></div></div>';
+  cats.forEach(function(cat){
+    var cb=safeNum(cat.budgetedSGD),cs=safeNum(cat.spentSGD),cp=cb>0?(cs/cb*100):0;
+    var cn=safeStr(cat.category);
+    html+='<div class="budget-row"><span class="budget-cat">'+getCatEmoji(cn)+' '+cn+'</span>';
+    html+='<div style="text-align:right">';
+    html+='<span style="font-size:13px;font-weight:700;color:'+(cp>100?'var(--danger)':'var(--text)')+'">S$'+fmt(cs)+'</span>';
+    html+='<span style="font-size:11px;color:var(--text-muted)"> / S$'+fmt(cb)+'</span></div>';
+    html+='<button class="budget-edit" onclick="editBudget(\''+dest+'\',\''+cn+'\','+cb+')">✏️</button></div>';
+  });
+  html+='</div>';
+  c.innerHTML=html;
+}
+
+function editBudget(dest,cat,cur) {
+  var val=prompt('Set budget for '+dest+' - '+cat+' (SGD):',cur||0);
+  if(val===null||val===''||isNaN(val)) return;
+  apiCall({action:'updateBudget',destination:dest,category:cat,amount:parseFloat(val)})
+    .then(function(r){
+      if(r&&r.success){showToast('Budget updated!','success');refreshAll();}
+      else showToast('Error: '+(r?r.error:'unknown'),'error');
+    });
+}
+
+// ============================================
+// ADD TRANSACTION
+// ============================================
+function submitTx() {
+  var g=function(id){return document.getElementById(id);};
+  var amt=g('txAmount'),cur=g('txCurrency'),cat=g('txCat');
+  var wal=g('txWallet'),dest=g('txDest'),desc=g('txDesc'),date=g('txDate'),btn=g('submitBtn');
+  if(!amt||!cur||!cat||!wal||!dest||!desc||!date){showToast('Form error','error');return;}
+  if(!amt.value||parseFloat(amt.value)<=0){showToast('Enter an amount','error');return;}
+  if(!desc.value){showToast('Add a description','error');return;}
+  if(btn){btn.disabled=true;btn.textContent='⏳ Saving...';}
+  apiCall({
+    action:'addTransaction',
+    amount:amt.value,
+    currency:cur.value,
+    category:cat.value,
+    walletId:wal.value,
+    destination:dest.value,
+    description:desc.value,
+    date:date.value
+  }).then(function(r){
+    if(btn){btn.disabled=false;btn.textContent='✓ Add Expense';}
+    if(r&&r.success){
+      showToast('Added! ≈ S$'+fmt(r.amountInSGD),'success');
+      amt.value='';desc.value='';
+      var cp=g('convPreview');if(cp)cp.style.display='none';
+      refreshAll();
+    } else showToast('Error: '+(r?r.error:'unknown'),'error');
+  });
+}
+
+function submitTransfer() {
+  var g=function(id){return document.getElementById(id);};
+  var from=g('trFrom'),to=g('trTo'),amt=g('trAmt'),note=g('trNote');
+  if(!from||!to||!amt){showToast('Form error','error');return;}
+  if(!amt.value||parseFloat(amt.value)<=0){showToast('Enter amount','error');return;}
+  if(from.value===to.value){showToast('Cannot transfer to same wallet','error');return;}
+  apiCall({
+    action:'transferWallets',
+    fromWalletId:from.value,
+    toWalletId:to.value,
+    amount:amt.value,
+    description:(note?note.value:'')||'Wallet Transfer'
+  }).then(function(r){
+    if(r&&r.success){
+      showToast('Transfer done!','success');
+      amt.value='';if(note)note.value='';
+      refreshAll();
+    } else showToast('Error: '+(r?r.error:'unknown'),'error');
+  });
+}
+
+// ============================================
+// TOP UP
+// ============================================
+function openTopUp(){var e=document.getElementById('topUpModal');if(e)e.classList.add('active');}
+function openTopUpFor(id){var s=document.getElementById('topUpWallet');if(s)s.value=id;openTopUp();}
+function closeTopUp(){var e=document.getElementById('topUpModal');if(e)e.classList.remove('active');}
+
+function submitTopUp(){
+  var wal=document.getElementById('topUpWallet'),amt=document.getElementById('topUpAmt');
+  if(!wal||!amt){showToast('Form error','error');return;}
+  if(!amt.value||parseFloat(amt.value)<=0){showToast('Enter amount','error');return;}
+  apiCall({action:'topUpWallet',walletId:wal.value,amount:amt.value})
+    .then(function(r){
+      if(r&&r.success){showToast('Topped up!','success');amt.value='';closeTopUp();refreshAll();}
+      else showToast('Error: '+(r?r.error:'unknown'),'error');
+    });
+}
+
+var tm=document.getElementById('topUpModal');
+if(tm) tm.addEventListener('click',function(e){if(e.target===this)closeTopUp();});
+
+// ============================================
+// EXCHANGE RATES
+// ============================================
+function refreshRates(){
+  showToast('Updating rates...','success');
+  apiCall({action:'updateRates'})
+    .then(function(r){
+      if(r&&r.success){
+        rates={sgdToEur:safeNum(r.sgdToEur),eurToSgd:safeNum(r.eurToSgd),lastUpdate:new Date().toString()};
+        showToast('1 SGD = €'+rates.sgdToEur.toFixed(4),'success');
+        refreshAll();
+      } else showToast('Rate update failed','error');
+    });
+}
+
+// ============================================
+// CONVERSION PREVIEW
+// ============================================
+function updateConv(){
+  var amt=parseFloat((document.getElementById('txAmount')||{}).value)||0;
+  var cur=((document.getElementById('txCurrency')||{}).value)||'EUR';
+  var p=document.getElementById('convPreview'),ca=document.getElementById('convAmt'),cc=document.getElementById('convCurr');
+  if(!p||!ca||!cc) return;
+  if(amt>0&&rates.eurToSgd>0){
+    p.style.display='block';
+    if(cur==='EUR'){ca.textContent=fmt(amt*rates.eurToSgd);cc.textContent='SGD';}
+    else{ca.textContent=fmt(amt*rates.sgdToEur);cc.textContent='EUR';}
+  } else p.style.display='none';
+}
+function setAmt(v){var e=document.getElementById('txAmount');if(e)e.value=v;updateConv();}
+
+// ============================================
+// NAVIGATION
+// ============================================
+function switchPage(pageId,el,idx){
+  document.querySelectorAll('.page').forEach(function(p){p.classList.remove('active');});
+  var t=document.getElementById(pageId);if(t)t.classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(function(n){n.classList.remove('active');});
+  if(el)el.classList.add('active');
+  else if(idx!=null){var n=document.getElementById('nav'+idx);if(n)n.classList.add('active');}
+  window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>
